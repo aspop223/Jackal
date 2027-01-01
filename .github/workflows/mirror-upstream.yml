@@ -1,0 +1,33 @@
+name: Mirror upstream SillyAC release
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Paka0987/SillyAC and mirror if there's a new release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          UP_JSON=$(gh api repos/Paka0987/SillyAC/releases --jq '[.[] | select(.draft==false and .prerelease==false)] | sort_by(.published_at) | reverse | .[0]')
+          UP_TAG=$(echo "$UP_JSON" | jq -r .tag_name)
+          if [ -z "$UP_TAG" ] || [ "$UP_TAG" = "null" ]; then
+            echo "No releases found upstream"; exit 0
+          fi
+          ASSET_URL=$(echo "$UP_JSON" | jq -r '.assets[] | select(.name=="libSillyAC.so") | .url')
+          if [ -z "$ASSET_URL" ] || [ "$ASSET_URL" = "null" ]; then
+            echo "Upstream's newest release has no libSillyAC.so asset, skipping"; exit 0
+          fi
+          MIRROR_TAG="upstream-$UP_TAG"
+          if gh release view "$MIRROR_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Already mirrored $UP_TAG"; exit 0
+          fi
+          echo
